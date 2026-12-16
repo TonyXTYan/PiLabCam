@@ -1,7 +1,7 @@
 """Labcam's detectors on drawn images and on a saved camera frame.
 
-Run from side_projects/labcam with its own environment (`uv run pytest`). HeLab's own pytest collects this
-file too and skips it, since HeLab's environment has no OpenCV.
+Run from the repository's root with its own environment (`uv pip install -e .[test]`, then pytest). Without
+OpenCV installed, this file skips.
 """
 
 from __future__ import annotations

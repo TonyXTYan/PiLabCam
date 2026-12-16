@@ -1,6 +1,15 @@
-# Labcam
+# PiLabCam
 
-Watches the lab rack camera (an MJPEG stream, e.g. the Raspberry Pi's ustreamer at `:8081`) and checks each instrument:
+[![ci](https://github.com/TonyXTYan/PiLabCam/actions/workflows/ci.yml/badge.svg)](https://github.com/TonyXTYan/PiLabCam/actions/workflows/ci.yml)
+
+`labcam` watches a camera pointed at a lab's instrument rack and tells you, on a web page, whether each
+instrument looks right: a scope trace flat, a lock-in needle centred, a laser lock held, the wavemeter's
+reading. The camera is any MJPEG stream; a Raspberry Pi with a camera module running
+[ustreamer](https://github.com/pikvm/ustreamer) (port `8081` below) is the setup it was built for, with
+labcam itself running on any Mac, Windows or Linux computer that can reach the Pi.
+
+The regions in `config.json` are one helium BEC lab's rack: they are a starting point, and the page's region
+editor (see "First use") redraws them for yours. It checks each instrument:
 
 | Instrument | Kind | Says |
 |---|---|---|
@@ -87,20 +96,23 @@ the wavemeter and power, trace thickness and level, the needle and the dot's mov
 ## Set up (once)
 
 Needs [uv](https://docs.astral.sh/uv/). The wavemeter is read with RapidOCR, installed with labcam;
-Tesseract is optional, used only where RapidOCR can't be installed.
+Tesseract is optional, used only where RapidOCR can't be installed. RapidOCR's package supports Python up to
+3.12, so the environment below uses 3.12.
 
 macOS:
 
 ```bash
-cd side_projects/labcam
-uv venv --python 3.13 .venv && uv pip install -p .venv -e '.[test]'
+git clone https://github.com/TonyXTYan/PiLabCam.git
+cd PiLabCam
+uv venv --python 3.12 .venv && uv pip install -p .venv -e '.[test]'
 ```
 
 Windows (PowerShell or cmd):
 
 ```bat
-cd side_projects\labcam
-uv venv --python 3.13 .venv
+git clone https://github.com/TonyXTYan/PiLabCam.git
+cd PiLabCam
+uv venv --python 3.12 .venv
 uv pip install -p .venv -e .[test]
 ```
 
@@ -108,7 +120,7 @@ Without RapidOCR, labcam finds Tesseract on the PATH, in `Program Files\Tesserac
 or wherever `LABCAM_TESSERACT` names. Its startup line says which it uses ("tesseract not found" turns the
 wavemeter off).
 
-Then tell it where the camera is: create `config.local.json` beside this README (not in Git, so the lab's
+Then tell it where the camera is: create `config.local.json` beside this README (not in Git, so your
 addresses stay out of the repository):
 
 ```json
@@ -121,7 +133,7 @@ addresses stay out of the repository):
 .venv/bin/python -m labcam                 # Windows: .venv\Scripts\python -m labcam
 ```
 
-Open `http://localhost:8090/`. Other machines (the tailnet, the lab network) open `http://<this machine>:8090/`
+Open `http://localhost:8090/`. Other machines (your Tailscale network, the lab network) open `http://<this machine>:8090/`
 once the system's firewall lets the venv's Python accept connections: macOS and Windows both ask the first
 time. If that is refused on a Mac, `tailscale serve --bg --http=8090 http://127.0.0.1:8090` proxies the
 tailnet to it instead (open it by the machine's tailnet name then; the bare IP gets the proxy's 404). Stop
@@ -130,8 +142,8 @@ labcam with Ctrl+C.
 Options: `--port` (8090), `--host` (0.0.0.0; `127.0.0.1` keeps it to this machine), `--source` (a stream URL,
 or a JPEG to try it without the camera), `--debug` (DEBUG lines, e.g. every OCR read, also in the log file).
 
-Tests: `.venv/bin/python -m pytest` (two of them need a camera frame at `tests/sample_mirrored.jpg`, kept out of
-Git, and skip without it). HeLab's own pytest skips this folder: its environment has no OpenCV.
+Tests: `.venv/bin/python -m pytest` (three of them need a camera frame at `tests/sample_mirrored.jpg`, kept out of
+Git, and skip without it). Without OpenCV installed, the whole file skips.
 
 ## First use
 
@@ -174,3 +186,7 @@ beside this README and ignored by Git.
 - **Windows:** checked 2026-10-30 on a lab Windows 11 PC (Python 3.13 via uv): tests pass, a live run reads the
   stream (decode 8 ms, analysis 30 ms a frame) and serves the page. Tesseract wasn't installed there, so the
   wavemeter's OCR is untested on Windows.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

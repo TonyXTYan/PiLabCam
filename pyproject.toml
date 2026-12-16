@@ -1,7 +1,10 @@
 [project]
 name = "labcam"
 version = "0.1.0"
-description = "Watches the lab rack camera: instrument checks, overlay stream and debug page"
+description = "Watches a lab rack camera (e.g. a Raspberry Pi stream): instrument checks, overlay stream and a web page"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Tony XT Yan" }]
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
@@ -12,6 +15,9 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/TonyXTYan/PiLabCam"
 
 [project.scripts]
 labcam = "labcam.__main__:main"
