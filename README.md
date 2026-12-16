@@ -187,6 +187,11 @@ beside this README and ignored by Git.
   stream (decode 8 ms, analysis 30 ms a frame) and serves the page. Tesseract wasn't installed there, so the
   wavemeter's OCR is untested on Windows.
 
+## Author
+
+Written by Tony Yan. More projects and contact details are at
+[tonyxtyan.github.io](https://tonyxtyan.github.io).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
