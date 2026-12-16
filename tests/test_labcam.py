@@ -319,17 +319,18 @@ def test_compress_twice_at_once_keeps_every_day(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(history, "DATA", tmp_path)
     day = time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
     body = "time,He3\n" + "".join(f"{day}T00:00:{i:02d},locked\n" for i in range(60)) * 200
-    for kind in ("history", "locks"):
-        (tmp_path / f"{kind}-{day}.csv").write_text(body)
+    for kind in ("history", "locks"):  # newline="": Windows would write \r\n, and the bytes must match `body`
+        (tmp_path / f"{kind}-{day}.csv").write_text(body, newline="")
     runs = [threading.Thread(target=history.compress_old) for _ in range(4)]
     for t in runs:
         t.start()
     for t in runs:
         t.join()
     assert sorted(p.name for p in tmp_path.iterdir()) == [f"history-{day}.csv.gz", f"locks-{day}.csv.gz"]
-    assert gzip.decompress((tmp_path / f"history-{day}.csv.gz").read_bytes()).decode() == body
+    same = gzip.decompress((tmp_path / f"history-{day}.csv.gz").read_bytes()).decode() == body
+    assert same  # not `==` in the assert: pytest's diff of 12,000 lines took 19 minutes on Windows
     # A CSV whose .gz already exists with the same content (a run stopped before deleting it) just goes.
-    (tmp_path / f"locks-{day}.csv").write_text(body)
+    (tmp_path / f"locks-{day}.csv").write_text(body, newline="")
     history.compress_old()
     assert sorted(p.name for p in tmp_path.iterdir()) == [f"history-{day}.csv.gz", f"locks-{day}.csv.gz"]
 
