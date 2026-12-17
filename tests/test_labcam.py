@@ -164,7 +164,7 @@ def test_config_corners_and_box(tmp_path: Path) -> None:
 def test_sample_frame_scopes() -> None:
     """The saved frame (2026-10-30): both left scopes' traces sit near the middle of their screens."""
     frame = cv2.flip(cv2.imread(str(SAMPLE)), 1)
-    cfg = config.load(HOME / "config.json")
+    cfg = config.load(config.DEFAULTS)
     for name in ("left_top", "left_middle"):
         inst_ = cfg.instruments[name]
         reading = TraceLevel(inst_).update(region.cut(frame, region.make(inst_.corners)))
@@ -175,7 +175,7 @@ def test_sample_frame_scopes() -> None:
 @needs_sample
 def test_sample_frame_dot() -> None:
     frame = cv2.flip(cv2.imread(str(SAMPLE)), 1)
-    inst_ = config.load(HOME / "config.json").instruments["scope_dot"]
+    inst_ = config.load(config.DEFAULTS).instruments["scope_dot"]
     dot = Dot(inst_)
     cut = region.cut(frame, region.make(inst_.corners))
     for _ in range(3):
@@ -194,7 +194,7 @@ def test_hand_in_front_holds_the_lock(tmp_path: Path, monkeypatch: pytest.Monkey
     from labcam.source import FrameSource
 
     monkeypatch.setattr(history, "DATA", tmp_path)
-    cfg = config.load(HOME / "config.json")
+    cfg = config.load(config.DEFAULTS)
     cfg.analysis_hz = 100
     monkeypatch.setattr(engine, "ANCHORS", tmp_path / "anchors")  # not the real ones
     eng = engine.Engine(cfg, FrameSource(str(SAMPLE)))
@@ -230,7 +230,7 @@ def test_lost_is_unknown_while_someone_moves_or_covers(tmp_path: Path, monkeypat
     monkeypatch.setattr(engine, "ANCHORS", tmp_path / "anchors")
     instruments = {"top": config.Instrument("top", "trace", "Top", config.rect_corners(0, 0, 1, 1), {}),
                    "people": config.Instrument("people", "motion", "People", config.rect_corners(0, 0, 1, 1), {})}
-    cfg = config.load(HOME / "config.json")
+    cfg = config.load(config.DEFAULTS)
     cfg.instruments, cfg.locks = instruments, {"L": ["top:flat"]}
     eng = engine.Engine(cfg, FrameSource(str(tmp_path / "none.jpg")))
     eng.raw_readings["top"] = Reading("ok", "wavy", {"shape": "wavy"}, 0.9)

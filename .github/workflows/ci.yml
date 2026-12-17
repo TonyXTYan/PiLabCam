@@ -31,7 +31,8 @@ jobs:
         run: |
           start=$SECONDS
           python -m pip install --upgrade pip
-          pip install -e ".[test]"
+          # setuptools: tests/test_install.py builds the wheel without build isolation
+          pip install -e ".[test]" "setuptools>=70"
           echo "::notice title=Install::installed in $((SECONDS - start)) s"
 
       - name: Test

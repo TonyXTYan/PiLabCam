@@ -99,7 +99,7 @@ def find(a: Anchor, frame: Image, corners: Corners, reach: int = 60) -> Found | 
 
 def save(a: Anchor, path: Path) -> None:
     """Keeps the anchor for the next start (an instrument moved while labcam was off is then found from it)."""
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".partial.npz")
     np.savez_compressed(partial, patch=a.patch.astype(np.uint8), mask=a.mask.astype(np.uint8),
                         origin=np.array(a.origin), centre=np.array(a.centre))
