@@ -9,3 +9,5 @@ config.local.json
 tests/*.jpg
 __pycache__/
 .pytest_cache/
+build/
+dist/

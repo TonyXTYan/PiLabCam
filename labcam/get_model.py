@@ -1,6 +1,6 @@
 """`python -m labcam.get_model`: downloads PaddleOCR's server recognition model (91 MB) for the wavemeter.
 
-Saved as `models/ch_PP-OCRv4_rec_server_infer.onnx` beside the README (ignored by Git); labcam uses it from its next
+Saved as `models/ch_PP-OCRv4_rec_server_infer.onnx` in labcam's folder (beside the README in a checkout, ignored by Git); labcam uses it from its next
 start (see wavemeter.py) if a read takes under 0.3 s there; on an older CPU it's far slower (17 s a read on Lab Side's,
 2026-11-01) and labcam keeps the built-in model. Delete the file to go back to the built-in model.
 """
@@ -16,7 +16,7 @@ def main() -> None:
     if SERVER_MODEL.exists():
         print(f"already there: {SERVER_MODEL}")
         return
-    SERVER_MODEL.parent.mkdir(exist_ok=True)
+    SERVER_MODEL.parent.mkdir(parents=True, exist_ok=True)
     partial = SERVER_MODEL.with_suffix(".partial")
     print(f"downloading {SERVER_URL}")
     urllib.request.urlretrieve(SERVER_URL, partial)

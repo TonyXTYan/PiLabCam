@@ -27,9 +27,35 @@ jobs:
           cache: pip
 
       - name: Install
+        shell: bash
         run: |
+          start=$SECONDS
           python -m pip install --upgrade pip
-          pip install -e ".[test]"
+          # setuptools: tests/test_install.py builds the wheel without build isolation
+          pip install -e ".[test]" "setuptools>=70"
+          echo "::notice title=Install::installed in $((SECONDS - start)) s"
 
       - name: Test
-        run: pytest -q
+        shell: bash
+        timeout-minutes: 10
+        # -v names each test as it starts, and faulthandler prints every thread's stack once a test runs past
+        # 120 s, so a hang shows where it is.
+        run: python -m pytest -v -o faulthandler_timeout=120 2>&1 | tee pytest.log; exit "${PIPESTATUS[0]}"
+
+      - name: Name the failing or hung test
+        if: failure() && hashFiles('pytest.log') != ''
+        shell: bash
+        run: |
+          python - <<'PY'
+          import re
+          lines = open("pytest.log", encoding="utf-8", errors="replace").read().splitlines()
+          for line in lines:
+              if re.search(r"(FAILED|ERROR)\b", line):
+                  print(f"::error title=pytest::{line[:300]}")
+          started = [l for l in lines if re.match(r"tests/\S+::\S+", l)]
+          if started and not re.search(r"(PASSED|FAILED|SKIPPED|ERROR|XFAIL|XPASS)", started[-1]):
+              print(f"::error title=hung::{started[-1][:300]}")
+          stack = [l.strip() for l in lines if l.strip().startswith("File ")]
+          if stack:
+              print("::error title=stack::" + " | ".join(stack[-12:])[:3000])
+          PY

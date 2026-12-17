@@ -8,7 +8,7 @@ reading. The camera is any MJPEG stream; a Raspberry Pi with a camera module run
 [ustreamer](https://github.com/pikvm/ustreamer) (port `8081` below) is the setup it was built for, with
 labcam itself running on any Mac, Windows or Linux computer that can reach the Pi.
 
-The regions in `config.json` are one helium BEC lab's rack: they are a starting point, and the page's region
+The regions in `labcam/config.json` are one helium BEC lab's rack: they are a starting point, and the page's region
 editor (see "First use") redraws them for yours. It checks each instrument:
 
 | Instrument | Kind | Says |
@@ -49,7 +49,7 @@ and the overlay's text size and line width; they're saved in `config.local.json`
 
 ## Laser locks
 
-`config.json` → `locks` names each laser's signs (see `labcam/locks.py`):
+`labcam/config.json` → `locks` names each laser's signs (see `labcam/locks.py`):
 
 - **He3**: the left middle scope shows a flat thin line in the middle (`left_middle:ok`). A block, a wavy or
   spiky trace, or an empty screen means it isn't locked.
@@ -159,7 +159,7 @@ Git, and skip without it). Without OpenCV installed, the whole file skips.
 - **Edit region**: click an instrument's four corners (top-left, top-right, bottom-right, bottom-left) on the
   picture, or drag a rectangle. Four corners follow a screen seen at an angle: the region is straightened
   before it is read, so "middle" is the middle of the screen itself. Edits go to `config.local.json` (not in
-  Git); `config.json` holds the defaults.
+  Git); `labcam/config.json` holds the defaults.
 - **Set reference frame**: regions are drawn on a reference frame (`reference.jpg`, taken at the first start).
   Every 5 s the frame is matched to it (ORB features), and the regions follow a nudged camera. The page says
   when the camera moved, or when matching failed (then the last regions are kept). After moving the camera
@@ -167,8 +167,12 @@ Git, and skip without it). Without OpenCV installed, the whole file skips.
 
 ## Files
 
-`logs/labcam.log` (a file per day, the last 7 kept), `data/locks-<date>.csv`, `data/history-<date>.csv`, `reference.jpg`, `config.local.json`, all
-beside this README and ignored by Git.
+`logs/labcam.log` (a file per day, the last 7 kept), `data/locks-<date>.csv`, `data/history-<date>.csv`, `reference.jpg`,
+`anchors/`, `models/` and `config.local.json`, all in labcam's folder. Run from a clone (the install above) that
+is the clone itself, beside this README and ignored by Git. Installed as a package (`pip install .` or a wheel),
+it is your own PiLabCam folder: `%LOCALAPPDATA%\PiLabCam` on Windows, `~/Library/Application Support/PiLabCam`
+on macOS, `~/.local/share/PiLabCam` on Linux (or `$XDG_DATA_HOME/PiLabCam`). Set `LABCAM_HOME` to use another
+folder. The startup log line says which folder it uses; the defaults always come from `labcam/config.json`.
 
 ## Limits (2026-10-30)
 
