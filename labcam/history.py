@@ -73,7 +73,7 @@ class _Daily:
         if day != self.day or header != self.header:
             if self.file is not None:
                 self.file.close()
-            DATA.mkdir(exist_ok=True)
+            DATA.mkdir(parents=True, exist_ok=True)
             n = 1
             while True:
                 path = DATA / (f"{self.kind}-{day}.csv" if n == 1 else f"{self.kind}-{day}-{n}.csv")

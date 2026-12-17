@@ -30,4 +30,4 @@ build-backend = "setuptools.build_meta"
 packages = ["labcam"]
 
 [tool.setuptools.package-data]
-labcam = ["page.html"]
+labcam = ["page.html", "config.json"]

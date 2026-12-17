@@ -1,17 +1,65 @@
-"""Settings: `config.json` holds the defaults, `config.local.json` (not in Git) the boxes edited on the page."""
+"""Settings: `labcam/config.json` holds the defaults, `config.local.json` (not in Git) the boxes edited on the page.
+
+`HOME` is the folder for everything labcam writes: `config.local.json`, `logs/`, `data/`, `anchors/`,
+`reference.jpg`, `models/`. From a checkout (the README's editable install) it is the checkout itself, as
+before; from an installed wheel it is this user's own PiLabCam folder, never site-packages (a read-only install
+couldn't save there, and other apps installed beside labcam would share the folder; HeLab issues #12, #13).
+`LABCAM_HOME` names another folder.
+"""
 
 from __future__ import annotations
 
 import json
 import math
+import os
+import sys
 import threading
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-HOME = Path(__file__).resolve().parent.parent
-DEFAULTS = HOME / "config.json"
+PACKAGE = Path(__file__).resolve().parent
+APP = "PiLabCam"  # the per-user folder's name
+
+
+def _is_checkout(folder: Path) -> bool:
+    """Whether `folder` is labcam's own source checkout: its pyproject.toml names the labcam project."""
+    try:
+        with (folder / "pyproject.toml").open("rb") as f:
+            return tomllib.load(f).get("project", {}).get("name") == "labcam"
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
+def user_folder(app: str = APP) -> Path:
+    """This user's folder for `app`'s settings and data, where each system keeps an app's own files."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(Path.home(), "AppData", "Local")
+        return Path(base) / app
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / app
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / app
+
+
+def find_home() -> Path:
+    """`LABCAM_HOME`, else the checkout labcam runs from, else this user's PiLabCam folder."""
+    named = os.environ.get("LABCAM_HOME")
+    if named:
+        return Path(named).expanduser().resolve()
+    if _is_checkout(PACKAGE.parent):
+        return PACKAGE.parent
+    return user_folder()
+
+
+HOME = find_home()
+DEFAULTS = PACKAGE / "config.json"  # inside the package, so a wheel carries it
 LOCAL = HOME / "config.local.json"
+
+
+def _write_local(data: dict[str, Any]) -> None:
+    LOCAL.parent.mkdir(parents=True, exist_ok=True)
+    LOCAL.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 Point = tuple[float, float]
 Corners = list[Point]  # top-left, top-right, bottom-right, bottom-left, in the reference frame
@@ -48,7 +96,7 @@ class Config:
             self.settings[key] = value
             local = _read(LOCAL)
             local.setdefault("settings", {})[key] = value
-            LOCAL.write_text(json.dumps(local, indent=2) + "\n", encoding="utf-8")
+            _write_local(local)
 
     def set_corners(self, name: str, corners: Corners) -> None:
         """Changes one instrument's region and saves it to `config.local.json`."""
@@ -59,7 +107,7 @@ class Config:
             entry = local.setdefault("instruments", {}).setdefault(name, {})
             entry.pop("box", None)
             entry["corners"] = [[round(x, 1), round(y, 1)] for x, y in corners]
-            LOCAL.write_text(json.dumps(local, indent=2) + "\n", encoding="utf-8")
+            _write_local(local)
 
 
 def _read(path: Path) -> dict[str, Any]:
