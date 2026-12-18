@@ -145,6 +145,34 @@ or a JPEG to try it without the camera), `--debug` (DEBUG lines, e.g. every OCR 
 Tests: `.venv/bin/python -m pytest` (three of them need a camera frame at `tests/sample_mirrored.jpg`, kept out of
 Git, and skip without it). Without OpenCV installed, the whole file skips.
 
+## Recover settings from an older wheel
+
+Older wheel installs saved `config.local.json` beside the package, in the old Python environment's
+`site-packages` directory, where both apps could write to the same file. Editable installs kept
+their settings in the checkout instead. Before changing the old environment, stop the app
+and make a private copy of the old file. To locate it in the **old** environment, run:
+
+```sh
+python -c "import labcam, pathlib; print(pathlib.Path(labcam.__file__).resolve().parents[1] / 'config.local.json')"
+```
+
+Then, using the **new** environment, check what can be recovered, then stage a review copy without starting the app:
+
+```sh
+python -m labcam.migrate_settings "path/to/backup.json"
+python -m labcam.migrate_settings "path/to/backup.json" --write-review
+```
+
+The command reports the path of `config.local.migration-review.json` in the active settings folder.
+It only copies PiLabCam's recognized top-level settings and does not overwrite either the backup,
+the review file, or a current `config.local.json`. It cannot recover entries already erased by
+an older app. This is an extraction step, not validation of every value or migration of logs, model files or reference images.
+
+Check the review file against the intended camera URL, regions and lock rules before
+manually copying missing settings into your current `config.local.json` (back it up first).
+If there is no current file, rename the reviewed copy to `config.local.json` once satisfied.
+Confirm camera and region alignment before relying on the readings.
+
 ## First use
 
 1. Open the page and check each instrument's outline sits on its screen or meter.
