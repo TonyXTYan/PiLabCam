@@ -211,10 +211,12 @@ def series(hours: float, max_points: int = 1500) -> dict[str, Any]:
     rows.sort(key=lambda r: r["time"])
     step = max(1, len(rows) // max_points)
     # Lock columns: no "." (instruments' are "<name>.<field>"), not time, and not a lock's _sure or _why.
-    lasers = {k for r in rows[:1] for k in r if "." not in k and k != "time" and not k.endswith(("_sure", "_why"))}
+    lasers = {k for r in rows for k in r if "." not in k and k != "time" and not k.endswith(("_sure", "_why"))}
+    # Include all headers, including lasers introduced or removed during the time window.
+    # Compare missing values too so configuration changes break the plotted line.
     # Keep every row where a lock state changes, so thinning never hides a short loss.
     kept = [r for i, r in enumerate(rows) if i % step == 0 or i == 0
-            or any(k in lasers and r.get(k) != rows[i - 1].get(k) for k in r)]
+            or any(r.get(k) != rows[i - 1].get(k) for k in lasers)]
     # Where labcam wasn't running (or a day's file is missing), an empty row: the plots break their lines there
     # rather than drawing one across the gap.
     gap = max(60.0, 3 * step * EVERY)
