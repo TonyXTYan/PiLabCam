@@ -254,7 +254,7 @@ function showObservation(s) {
   notice.hidden = !stale;
   notice.textContent = stale ? "STALE — " + (src.stale_reason || "no fresh observation") + ". Last camera image and history are not live." : "";
   $("view").classList.toggle("stale", stale);
-  $("src").textContent = stale ? src.stale_reason : src.connected ? `connected, frame ${src.last_frame_age ?? "–"} s old` : `not connected: ${src.error}`;
+  $("src").textContent = stale ? (src.stale_reason || "no fresh observation") + (!src.connected && src.error ? ": " + src.error : "") : src.connected ? `connected, frame ${src.last_frame_age ?? "–"} s old` : `not connected: ${src.error}`;
   $("src").className = !stale && src.connected ? "ok" : "off";
   showLocks(s.locks);
   $("rows").innerHTML = Object.entries(s.instruments).map(([name, i]) => {

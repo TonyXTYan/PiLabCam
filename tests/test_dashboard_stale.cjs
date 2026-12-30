@@ -31,6 +31,12 @@ const context = vm.createContext({
   fetch:async () => {
     if (mode === "failure") throw new Error("offline");
     if (mode === "http-error") return {ok:false};
+    if (mode === "disconnected") return {ok:true,json:async()=>({
+      ...fresh,
+      source:{connected:false, stale:true, stale_reason:"camera disconnected", error:"synthetic timeout"},
+      locks:{L:{...fresh.locks.L, state:"unknown", confidence:0, last_observed:{state:"locked",age:6}}},
+      instruments:{}
+    })};
     return {ok:true,json:async()=>fresh};
   }
 });
@@ -61,6 +67,10 @@ const refresh = () => vm.runInContext("refresh()", context);
     assert.ok(element("rows").innerHTML.includes("Last observed"));
     assert.ok(element("rows").innerHTML.includes("shape=line"));
   }
+  mode="disconnected";
+  await refresh();
+  assert.ok(element("src").textContent.includes("camera disconnected: synthetic timeout"));
+  assert.equal(element("src").className, "off");
   mode="fresh";
   ms+=1000;
   await refresh();
