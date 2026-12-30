@@ -10,6 +10,8 @@ details{border-top:1px solid var(--line);margin:4px 0}
 summary{cursor:pointer;color:var(--dim);font-weight:600;padding:4px 0;user-select:none}
 summary:hover{color:var(--fg)}
 #view img{display:block;width:100%;height:auto}
+#view.stale img{opacity:.45}
+#stale-notice{background:#402b10;color:#ffcf8a;border:1px solid var(--off);padding:6px 10px;margin:6px 0;font-weight:600}
 #view canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;display:none}
 main{max-width:1280px;margin:0 auto;padding:6px 10px}
 .bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:var(--dim);margin:4px 0}
@@ -48,6 +50,7 @@ tr.more{display:none}
 
 </style></head><body>
 <main>
+  <div id="stale-notice" role="status" hidden></div>
   <div id="locks" class="locks"></div>
   <details open data-key="view"><summary>Camera</summary>
     <div id="view"><img id="stream" alt="Camera stream"><canvas id="draw"></canvas></div>
@@ -120,7 +123,7 @@ function duration(sec) {
   let first = parts.findIndex(([n]) => n); if (first < 0) first = 3;
   return parts.slice(first, first + 2).filter(([n], i) => n || i === 0).map(([n, u]) => n + u).join(" ");
 }
-let editing = null, lastState = null;
+let editing = null, lastState = null, lastStateAt = 0, refreshing = false;
 const img = $("stream"), canvas = $("draw"), ctx = canvas.getContext("2d");
 img.onerror = () => setTimeout(() => { if (viewSection.open) img.src = streamUrl(); }, 2000);
 
@@ -225,17 +228,67 @@ canvas.onmouseup = ev => {
 };
 document.onkeydown = ev => { if (ev.key === "Escape") { canvas.style.display = "none"; editing = null; clicks = []; down = null; $("editbar").textContent = ""; } };
 
+// Present stale data as history, not as the current state. Use elapsed browser
+// time on poll failure instead of comparing the browser and server clocks.
+function staleAfterPoll(last, elapsed) {
+  const reason = "labcam server not answering";
+  const locks = {}, instruments = {};
+  for (const [name, l] of Object.entries(last?.locks || {})) {
+    const old = l.last_observed || l;
+    locks[name] = {...l, state:"unknown", confidence:0, sure_10s:null, signs:[], why:reason,
+      stale:true, last_observed:{...old, age:(old.age ?? last.source?.last_analysis_age ?? 0) + elapsed}};
+  }
+  for (const [name, i] of Object.entries(last?.instruments || {})) {
+    const old = i.last_observed || (i.reading?.at ? i.reading : null);
+    instruments[name] = {...i, reading:{status:"unknown", text:reason, values:{}, confidence:0, note:"", at:null},
+      sure_10s:null, stale:true, last_observed:old ? {...old, age:(old.age ?? Math.max(0, last.now - old.at)) + elapsed} : null};
+  }
+  return {...last, now:(last?.now ?? 0) + elapsed,
+    source:{...last?.source, stale:true, stale_reason:reason}, locks, instruments};
+}
+
+function showObservation(s) {
+  const src = s.source;
+  const stale = !!src.stale;
+  const notice = $("stale-notice");
+  notice.hidden = !stale;
+  notice.textContent = stale ? "STALE — " + (src.stale_reason || "no fresh observation") + ". Last camera image and history are not live." : "";
+  $("view").classList.toggle("stale", stale);
+  $("src").textContent = stale ? (src.stale_reason || "no fresh observation") + (!src.connected && src.error ? ": " + src.error : "") : src.connected ? `connected, frame ${src.last_frame_age ?? "–"} s old` : `not connected: ${src.error}`;
+  $("src").className = !stale && src.connected ? "ok" : "off";
+  showLocks(s.locks);
+  $("rows").innerHTML = Object.entries(s.instruments).map(([name, i]) => {
+    const r = i.reading || {status: "unknown", text: "waiting…", values: {}, confidence: 0, note: ""};
+    const age = r.at ? Math.round(s.now - r.at) : null;
+    const values = Object.entries(r.values || {}).map(([k, v]) => `${k}=${v}`).join("  ");
+    const previous = i.last_observed;
+    const previousValues = previous ? Object.entries(previous.values || {}).map(([k, v]) => `${k}=${v}`).join("  ") : "";
+    const previousText = previous ? `<br>Last observed (${duration(previous.age ?? 0)} ago): ${esc(previous.status)} · ${esc(previous.text)} ${esc(previousValues)}` : "";
+    const details = `${esc(values)}${previousText}${r.note ? "<br>" + esc(r.note) : ""}<br>corners ${i.corners.map(p => p.map(Math.round).join(",")).join(" ")}`;
+    const buttons = sep => `<button onclick="edit('${name}')">Edit region</button>${["trace", "dot", "needle"].includes(i.kind) ? `${sep}<button onclick="snapCurrent('${name}')" title="Snap the box's sides to the screen's edges near them, and preview it before using it">Snap</button>` : ""}`;
+    return `<tr class="main"><td>${esc(i.label)}<br><span class="values">${name} · ${i.kind}</span></td>
+      <td class="${i.kind === "motion" && r.status === "off" ? "people" : r.status}">${r.status}</td><td>${esc(r.text)}${age > 5 ? ` <span class="values">(${duration(age)} ago)</span>` : ""}</td>
+      <td>${Math.round((r.confidence || 0) * 100)}%<br><span class="values">${sure10(i.sure_10s).trim()}</span></td>
+      <td class="values wide">${details}</td>
+      <td class="wide">${buttons("<br>")}</td></tr>
+      <tr class="more"><td colspan="4"><span class="values">${details}</span><br>${buttons(" ")}</td></tr>`;
+  }).join("");
+}
+
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const s = await (await fetch("state.json")).json();
-    lastState = s;
-    showLocks(s.locks);
-    const src = s.source;
-    $("src").textContent = src.connected ? `connected, frame ${src.last_frame_age ?? "–"} s old` : `not connected: ${src.error}`;
-    $("src").className = src.connected ? "ok" : "off";
+    const response = await fetch("state.json", {cache:"no-store", signal:controller.signal});
+    if (!response.ok) throw new Error("state request failed");
+    const s = await response.json();
+    showObservation(s);
     const a = s.alignment;
     $("align").textContent = a.ok ? `${a.inliers} matches, shift ${a.shift.join(", ")} px${a.note ? " · " + a.note : ""}${a.paused ? " · paused: " + a.paused : ""}` : a.note;
-    $("align").className = a.ok ? (a.note.startsWith("camera moved") ? "off" : "ok") : "off";
+    $("align").className = a.ok && !s.source.stale ? (a.note.startsWith("camera moved") ? "off" : "ok") : "off";
+    if (s.source.stale) $("align").textContent = "not current";
     if (s.ocr && document.activeElement !== $("ocrfast")) { $("ocrfast").checked = s.ocr.every_check; $("ocrcores").textContent = ` (${s.ocr.workers} cores)`; }
     if (s.power) {
       if (document.activeElement !== $("powermode")) $("powermode").value = s.power.mode;
@@ -247,20 +300,12 @@ async function refresh() {
     }
     const t = s.timings_ms;
     $("timing").textContent = `analysis ${t.analysis_ms ?? "–"} ms, decode ${t.decode_ms ?? "–"} ms, draw ${t.draw_ms ?? "–"} ms`;
-    $("rows").innerHTML = Object.entries(s.instruments).map(([name, i]) => {
-      const r = i.reading || {status: "unknown", text: "waiting…", values: {}, confidence: 0, note: ""};
-      const age = r.at ? Math.round(s.now - r.at) : null;
-      const values = Object.entries(r.values || {}).map(([k, v]) => `${k}=${v}`).join("  ");
-      const details = `${esc(values)}${r.note ? "<br>" + esc(r.note) : ""}<br>corners ${i.corners.map(p => p.map(Math.round).join(",")).join(" ")}`;
-      const buttons = sep => `<button onclick="edit('${name}')">Edit region</button>${["trace", "dot", "needle"].includes(i.kind) ? `${sep}<button onclick="snapCurrent('${name}')" title="Snap the box's sides to the screen's edges near them, and preview it before using it">Snap</button>` : ""}`;
-      return `<tr class="main"><td>${esc(i.label)}<br><span class="values">${name} · ${i.kind}</span></td>
-        <td class="${i.kind === "motion" && r.status === "off" ? "people" : r.status}">${r.status}</td><td>${esc(r.text)}${age > 5 ? ` <span class="values">(${duration(age)} ago)</span>` : ""}</td>
-        <td>${Math.round((r.confidence || 0) * 100)}%<br><span class="values">${sure10(i.sure_10s).trim()}</span></td>
-        <td class="values wide">${details}</td>
-        <td class="wide">${buttons("<br>")}</td></tr>
-        <tr class="more"><td colspan="4"><span class="values">${details}</span><br>${buttons(" ")}</td></tr>`;
-    }).join("");
-  } catch (e) { $("src").textContent = "labcam server not answering"; $("src").className = "off"; }
+    lastState = s;
+    lastStateAt = performance.now();
+  } catch (e) {
+    showObservation(staleAfterPoll(lastState, lastState ? Math.max(0, (performance.now() - lastStateAt) / 1000) : 0));
+    $("align").textContent = "not current"; $("align").className = "off";
+  } finally { clearTimeout(timer); refreshing = false; }
 }
 let logSeq = 0;
 async function pollLog() {
@@ -286,7 +331,7 @@ function showLocks(locks) {
   $("locks").innerHTML = Object.entries(locks || {}).map(([laser, l]) =>
     `<div class="lock ${l.state}" title="${esc(l.signs.map(s => (s.holds === null ? "?" : s.holds ? "✓" : "✗") + " " + s.why).join("\n"))}">
        <b>${esc(laser)}</b> <span class="${l.state === "locked" ? "ok" : l.state === "lost" ? "off" : "unknown"}"><b>${l.state}</b></span>
-       <span class="values" style="display:inline">sure ${Math.round(l.confidence * 100)}%${sure10(l.sure_10s)}</span><span class="values">${esc(l.why)}</span></div>`).join("");
+       <span class="values" style="display:inline">sure ${Math.round(l.confidence * 100)}%${sure10(l.sure_10s)}</span><span class="values">${esc(l.why)}${l.last_observed ? " · last observed " + esc(l.last_observed.state) + " (" + duration(l.last_observed.age ?? 0) + " ago)" : ""}</span></div>`).join("");
 }
 
 // History plots (Plotly, served by labcam) --------------------------------------------------------------

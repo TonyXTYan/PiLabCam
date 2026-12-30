@@ -108,6 +108,7 @@ class Engine:
         self.timings: dict[str, float] = {}
         self.analysis_count = 0
         self._last_analysis = 0.0
+        self._last_completed_analysis = 0.0  # observation time of the last completed analysis
         self._last_align = 0.0
         self._last_slow: dict[str, float] = {}
         # OCR (Tesseract, a process per read) on a pool of its own: one read at a time, each field every `every`
@@ -238,6 +239,7 @@ class Engine:
         if now - self._last_analysis >= 1.0 / max(0.05, hz):
             self._last_analysis = now
             self._analyse(self._averaged(), now)
+            self._last_completed_analysis = now
         overlay = self.overlay_viewers > 0 or now < self.overlay_wanted_until
         if not overlay and self.plain_viewers == 0:
             return  # nobody watching: no drawing or encoding
@@ -660,14 +662,36 @@ class Engine:
     def state(self) -> dict[str, Any]:
         alignment = self.aligner.current
         _, at, _ = self.source.latest()
-        return {
-            "now": time.time(),
+        now = time.time()
+        low, power_reason = self.power()
+        fps = min(LOW_STREAM_FPS, self.config.stream_fps) if low else self.config.stream_fps
+        hz = min(LOW_ANALYSIS_HZ, self.config.analysis_hz) if low else self.config.analysis_hz
+        # Three expected sampling periods, with a 5 s grace for normal camera jitter.
+        frame_limit = max(5.0, 3.0 / max(0.2, fps))
+        analysis_limit = max(frame_limit, 3.0 / max(0.05, hz))
+        frame_age = max(0.0, now - at) if at else None
+        analysis_age = max(0.0, now - self._last_completed_analysis) if self._last_completed_analysis else None
+        connected = self.source.connected
+        stale_reason = (
+            "camera disconnected" if not connected else
+            "waiting for a camera frame" if frame_age is None else
+            "camera frames stopped" if frame_age > frame_limit else
+            "waiting for instrument analysis" if analysis_age is None else
+            "instrument analysis stopped" if analysis_age > analysis_limit else ""
+        )
+        result = {
+            "now": now,
             "source": {
                 "url": self.source.source,
-                "connected": self.source.connected,
+                "connected": connected,
                 "error": self.source.error,
                 "frames": self.source.frames_received,
-                "last_frame_age": round(time.time() - at, 2) if at else None,
+                "last_frame_age": round(frame_age, 2) if frame_age is not None else None,
+                "last_analysis_age": round(analysis_age, 2) if analysis_age is not None else None,
+                "frame_stale_after": frame_limit,
+                "analysis_stale_after": analysis_limit,
+                "stale": bool(stale_reason),
+                "stale_reason": stale_reason,
             },
             "alignment": {
                 "ok": alignment.ok,
@@ -688,7 +712,7 @@ class Engine:
             },
             "timings_ms": {k: round(v, 1) for k, v in self.timings.items()},
             "ocr": {"every_check": self.ocr_every_check, "workers": OCR_WORKERS},
-            "power": {"mode": self.power_mode, "low": self.power()[0], "why": self.power()[1]},
+            "power": {"mode": self.power_mode, "low": low, "why": power_reason},
             "overlay": {"font": self.style.font, "line": self.style.line},
             "autofit": self.autofit,
             "instruments": {
@@ -705,6 +729,24 @@ class Engine:
                 for name, inst in self.config.instruments.items()
             },
         }
+        if stale_reason:
+            # Do not mutate the engine or saved history. Return an explicitly unknown
+            # current status and keep the preceding observation separately for display.
+            for lock in result["locks"].values():
+                observed = dict(lock)
+                observed["at"] = self._last_completed_analysis or None
+                observed["age"] = analysis_age
+                lock.update(state="unknown", confidence=0.0, why=stale_reason, sure_10s=None,
+                            signs=[], last_observed=observed, stale=True)
+            for instrument in result["instruments"].values():
+                observed = instrument["reading"]
+                if observed is not None:
+                    instrument["last_observed"] = dict(observed, age=max(0.0, now - observed["at"]))
+                instrument["reading"] = {"status": "unknown", "text": stale_reason, "values": {},
+                                         "confidence": 0.0, "note": "", "at": None}
+                instrument["sure_10s"] = None
+                instrument["stale"] = True
+        return result
 
 
 def latest_csv(kind: str = "history") -> Path | None:

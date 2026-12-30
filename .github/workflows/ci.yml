@@ -42,6 +42,12 @@ jobs:
         # 120 s, so a hang shows where it is.
         run: python -m pytest -v -o faulthandler_timeout=120 2>&1 | tee pytest.log; exit "${PIPESTATUS[0]}"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dashboard stale-state regression
+        run: node tests/test_dashboard_stale.cjs
+
       - name: Name the failing or hung test
         if: failure() && hashFiles('pytest.log') != ''
         shell: bash
