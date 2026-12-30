@@ -57,6 +57,13 @@ def test_camera_stall_disconnect_and_resume(tmp_path, monkeypatch, power_mode):
     assert watcher.locks["L"].state == "locked"  # historical state is not mutated
     assert watcher.readings["top"].status == "ok"
 
+    # A source can still receive fresh frames while instrument analysis is stalled.
+    source._put(jpeg)
+    analysis_stale = watcher.state()
+    assert analysis_stale["source"]["last_frame_age"] == 0
+    assert analysis_stale["source"]["stale_reason"] == "instrument analysis stopped"
+    assert analysis_stale["locks"]["L"]["state"] == "unknown"
+
     source.connected = False
     assert watcher.state()["source"]["stale"] is True
     now[0] += 1
@@ -65,6 +72,16 @@ def test_camera_stall_disconnect_and_resume(tmp_path, monkeypatch, power_mode):
     recovered = watcher.state()
     assert recovered["source"]["stale"] is False
     assert recovered["locks"]["L"]["state"] == "locked"
+
+    # A deliberately slow configured cadence is allowed; receiving a frame
+    # does not require a new analysis on every poll.
+    cfg.analysis_hz = 0.1
+    now[0] += 9
+    source._put(jpeg)
+    watcher._frame(jpeg)
+    slow = watcher.state()
+    assert slow["source"]["analysis_stale_after"] == 30
+    assert slow["source"]["stale"] is False
 
     # A connection break makes status unknown immediately, even with recent data.
     source.connected = False
